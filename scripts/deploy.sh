@@ -70,6 +70,26 @@ else
   hostcheck=accept-new
 fi
 
+# check-only: log in and make sure the remote directory exists, upload nothing.
+if [ "${INPUT_CHECK_ONLY:-false}" = 'true' ]; then
+  printf 'cd "%s"\npwd\n' "$INPUT_REMOTE_DIR" > "$batchfile"
+  echo "Checking the connection and the remote directory $INPUT_REMOTE_DIR (check-only, nothing is uploaded)"
+  if "${sftp_cmd[@]}" "${auth_opts[@]}" \
+      -b "$batchfile" \
+      -P "$INPUT_PORT" \
+      -o ConnectTimeout=10 \
+      -o ServerAliveInterval=15 \
+      -o ServerAliveCountMax=4 \
+      -o UserKnownHostsFile="$known_hosts" \
+      -o StrictHostKeyChecking="$hostcheck" \
+      "${INPUT_USERNAME}@${INPUT_SERVER}"; then
+    echo "Check passed: the server is reachable and $INPUT_REMOTE_DIR exists."
+    exit 0
+  fi
+  echo "::error::Check failed: cannot log in to the server or the remote directory does not exist."
+  exit 1
+fi
+
 # Upload every top-level entry of INPUT_SOURCE_DIR (dotfiles such as .htaccess included) except repository metadata.
 # Entries are uploaded one by one because a plain "*" glob would skip dotfiles.
 : > "$batchfile"

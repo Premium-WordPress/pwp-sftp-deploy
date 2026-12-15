@@ -77,6 +77,7 @@ If the files are built in an earlier step (for example into `deploy-bundle`), se
 | `password` | one of the two | | Used only when no key is given. |
 | `known-hosts` | no | | Output of `ssh-keyscan -H <server>`. Pins the host key (`StrictHostKeyChecking=yes`). |
 | `port` | no | `22` | An empty value means 22. |
+| `check-only` | no | `false` | `true` only logs in and checks that `remote-dir` exists (`cd` + `pwd`); nothing is uploaded. Fails the step otherwise. |
 | `source-dir` | no | `.` | Directory relative to the workspace. An empty value means the repository root. |
 
 Keep `remote-dir`, `port` and `source-dir` out of the secrets, either directly in the workflow or in repository

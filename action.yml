@@ -32,6 +32,10 @@ inputs:
     description: SFTP port. An empty value means 22.
     required: false
     default: '22'
+  check-only:
+    description: Only log in and check that remote-dir exists. Nothing is uploaded.
+    required: false
+    default: 'false'
   source-dir:
     description: Directory (relative to the workspace) whose top-level entries are uploaded. An empty value means the repository root.
     required: false
@@ -51,4 +55,5 @@ runs:
         INPUT_KNOWN_HOSTS: ${{ inputs.known-hosts }}
         INPUT_PORT: ${{ inputs.port }}
         INPUT_SOURCE_DIR: ${{ inputs.source-dir }}
+        INPUT_CHECK_ONLY: ${{ inputs.check-only }}
       run: bash "${{ github.action_path }}/scripts/deploy.sh"
