@@ -47,10 +47,22 @@ jobs:
           ssh-private-key: ${{ secrets.SFTP_SSH_PRIVATE_KEY }}
           password: ${{ secrets.SFTP_PASSWORD }}
           known-hosts: ${{ secrets.SFTP_KNOWN_HOSTS }}
+          remote-dir: /example.com/htdocs
+          port: 22
+          source-dir: .
+```
+
+`remote-dir`, `port` and `source-dir` are not sensitive, so the simplest way is to write them directly into the
+workflow as above. They can also come from repository variables, for example when one workflow file is shared
+between several repositories:
+
+```yaml
           remote-dir: ${{ vars.SFTP_REMOTE_DIR }}
           port: ${{ vars.SFTP_PORT }}
           source-dir: ${{ vars.SFTP_SOURCE_DIR }}
 ```
+
+Empty values are fine for `port` (22) and `source-dir` (the repository root); `remote-dir` is always required.
 
 If the files are built in an earlier step (for example into `deploy-bundle`), set `source-dir: deploy-bundle` directly.
 
@@ -67,11 +79,11 @@ If the files are built in an earlier step (for example into `deploy-bundle`), se
 | `port` | no | `22` | An empty value means 22. |
 | `source-dir` | no | `.` | Directory relative to the workspace. An empty value means the repository root. |
 
-Settings that are not sensitive (`SFTP_REMOTE_DIR`, `SFTP_PORT`, `SFTP_SOURCE_DIR`) are best kept as repository
-**variables**, not secrets: GitHub replaces every secret value with `***` in the logs, and a secret such as `22` or `.`
-would garble them.
+Keep `remote-dir`, `port` and `source-dir` out of the secrets, either directly in the workflow or in repository
+**variables**: GitHub replaces every secret value with `***` in the logs, and a secret such as `22` or `.` would
+garble them.
 
-The secrets are `SFTP_USERNAME`, `SFTP_SERVER`, `SFTP_SSH_PRIVATE_KEY` or `SFTP_PASSWORD`, and optionally `SFTP_KNOWN_HOSTS`.
+Only credentials belong in secrets: `SFTP_USERNAME`, `SFTP_SERVER`, `SFTP_SSH_PRIVATE_KEY` or `SFTP_PASSWORD`, and optionally `SFTP_KNOWN_HOSTS`.
 
 ## Finding the remote directory
 
