@@ -8,6 +8,11 @@ private repository (manifest + planner script); this document describes what mov
 Upload only new or changed files, delete files that were removed from the repository, and never touch files the deploy
 did not upload itself (uploads, caches, plugin-created files). Keep a full upload as the default.
 
+Full upload already applies `.deployignore` with gitignore syntax rooted at `source-dir`, using `git check-ignore`.
+Incremental mode should reuse that same file and those rules, not a second pattern language. The built-in names
+(`.git`, `.github`, `.gitignore`, `.gitattributes`, `.deployignore`, `.DS_Store`) are always skipped at any depth,
+in addition to `.deployignore`.
+
 ## Interface (proposed)
 
 New inputs: `mode` (`full` default | `incremental`), `exclude` (rsync-style patterns or a path to a `.deployignore`),

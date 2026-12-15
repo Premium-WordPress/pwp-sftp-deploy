@@ -1,5 +1,5 @@
 name: PWP SFTP Deploy
-description: Deploy files to a server over SFTP using the runner's OpenSSH client. SSH key or password auth, optional host key pinning.
+description: Deploy files over SFTP using OpenSSH. Key or password auth, optional host pinning, .deployignore, check-only.
 author: Prémium WordPress
 
 branding:
@@ -37,7 +37,7 @@ inputs:
     required: false
     default: 'false'
   source-dir:
-    description: Directory (relative to the workspace) whose top-level entries are uploaded. An empty value means the repository root.
+    description: Directory (relative to the workspace) whose top-level entries are uploaded. An empty value means the repository root. Optional .deployignore here is gitignore syntax rooted at this directory.
     required: false
     default: '.'
 

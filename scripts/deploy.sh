@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 # Uploads the top-level entries of a directory with the runner's OpenSSH sftp client.
+# A .deployignore file in the source directory (gitignore syntax) drops matching paths
+# at any depth. Built-in names are always dropped. Nothing is deleted on the server.
 # All settings arrive as INPUT_* environment variables (see action.yml).
 set -euo pipefail
 umask 077
@@ -18,6 +20,8 @@ if [ ! -d "$INPUT_SOURCE_DIR" ]; then
   echo "::error::Source directory not found: $INPUT_SOURCE_DIR"
   exit 1
 fi
+source_label="$INPUT_SOURCE_DIR"
+INPUT_SOURCE_DIR=$(cd "$INPUT_SOURCE_DIR" && pwd)
 if [ -n "${INPUT_PASSWORD:-}" ]; then
   echo "::add-mask::$INPUT_PASSWORD"
 fi
@@ -71,6 +75,7 @@ else
 fi
 
 # check-only: log in and make sure the remote directory exists, upload nothing.
+# This runs before .deployignore and before any staging, so it does not read that file or call git.
 if [ "${INPUT_CHECK_ONLY:-false}" = 'true' ]; then
   printf 'cd "%s"\npwd\n' "$INPUT_REMOTE_DIR" > "$batchfile"
   echo "Checking the connection and the remote directory $INPUT_REMOTE_DIR (check-only, nothing is uploaded)"
@@ -90,8 +95,114 @@ if [ "${INPUT_CHECK_ONLY:-false}" = 'true' ]; then
   exit 1
 fi
 
-# Upload every top-level entry of INPUT_SOURCE_DIR (dotfiles such as .htaccess included) except repository metadata.
-# Entries are uploaded one by one because a plain "*" glob would skip dotfiles.
+# Stage a filtered copy, then upload each top-level entry with put -r (dotfiles included).
+# put -r of the original tree would send nested files that .deployignore names, and sftp
+# has no exclude flag. The batch only uploads; it never deletes and never creates remote-dir.
+# Hardlinks are used for regular files so the stage does not duplicate file contents.
+stage="$work/stage"
+rm -rf "$stage"
+mkdir -p "$stage"
+paths="$work/paths"
+: > "$paths"
+declare -A ignored=()
+
+# These names are skipped at any depth, even when .deployignore negates them.
+builtin_prune=( -name .git -o -name .github -o -name .gitignore -o -name .gitattributes -o -name .deployignore -o -name .DS_Store )
+
+use_ignore=0
+if [ -f "$INPUT_SOURCE_DIR/.deployignore" ]; then
+  if [ ! -r "$INPUT_SOURCE_DIR/.deployignore" ]; then
+    echo '::error::Cannot read .deployignore in the source directory.'
+    exit 1
+  fi
+  if ! command -v git > /dev/null; then
+    echo '::error::git is required to apply .deployignore patterns.'
+    exit 1
+  fi
+  use_ignore=1
+  # Patterns are evaluated in a throwaway work tree so the source's own .gitignore
+  # files are not applied. Directories have to exist there: git only treats a path
+  # as a directory (directory-only patterns, and "do not re-include a child of an
+  # excluded directory") when the path is a directory on disk.
+  ignore_wt="$work/ignore-wt"
+  rm -rf "$ignore_wt"
+  mkdir -p "$ignore_wt"
+  git_env=(env GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null GIT_CONFIG_NOSYSTEM=1)
+  "${git_env[@]}" git -C "$ignore_wt" init -q
+  : > "$work/empty-exclude"
+  "${git_env[@]}" git -C "$ignore_wt" config core.excludesFile "$work/empty-exclude"
+  tr -d '\r' < "$INPUT_SOURCE_DIR/.deployignore" > "$ignore_wt/.git/info/exclude"
+  if [ -s "$ignore_wt/.git/info/exclude" ] && [ -n "$(tail -c 1 "$ignore_wt/.git/info/exclude")" ]; then
+    printf '\n' >> "$ignore_wt/.git/info/exclude"
+  fi
+fi
+
+while IFS= read -r -d '' entry; do
+  rel="${entry#./}"
+  printf '%s\0' "$rel" >> "$paths"
+  if [ "$use_ignore" -eq 1 ]; then
+    src="$INPUT_SOURCE_DIR/$rel"
+    skel="$ignore_wt/$rel"
+    if [ -L "$src" ] || [ ! -d "$src" ]; then
+      mkdir -p -- "$(dirname -- "$skel")"
+      : > "$skel"
+    else
+      mkdir -p -- "$skel"
+    fi
+  fi
+done < <(cd "$INPUT_SOURCE_DIR" && find . -mindepth 1 \( "${builtin_prune[@]}" \) -prune -o -print0)
+
+if [ "$use_ignore" -eq 1 ]; then
+  set +e
+  "${git_env[@]}" git -C "$ignore_wt" check-ignore --stdin -z --no-index -v \
+    < "$paths" > "$work/ignored-raw"
+  ignore_status=$?
+  set -e
+  if [ "$ignore_status" -gt 1 ]; then
+    echo '::error::Could not apply .deployignore patterns.'
+    exit 1
+  fi
+  # check-ignore prints every match, including negations. A pattern that starts
+  # with "!" is the last match and means the path is not ignored. -z output is
+  # source, line, pattern, path, each NUL-terminated, without quoting.
+  while true; do
+    IFS= read -r -d '' _source || break
+    IFS= read -r -d '' _line || break
+    IFS= read -r -d '' pattern || break
+    IFS= read -r -d '' path || break
+    case "$pattern" in
+      '!'*) ;;
+      *) ignored["$path"]=1 ;;
+    esac
+  done < "$work/ignored-raw"
+fi
+
+skipped=0
+while IFS= read -r -d '' rel; do
+  if [ -n "${ignored["$rel"]+x}" ]; then
+    skipped=$((skipped + 1))
+    continue
+  fi
+  src="$INPUT_SOURCE_DIR/$rel"
+  dest="$stage/$rel"
+  if [ -L "$src" ] || [ ! -d "$src" ]; then
+    mkdir -p -- "$(dirname -- "$dest")"
+    if [ -L "$src" ]; then
+      cp -a -- "$src" "$dest"
+    elif [ -f "$src" ]; then
+      ln -- "$src" "$dest" 2>/dev/null || cp -a -- "$src" "$dest"
+    else
+      cp -a -- "$src" "$dest"
+    fi
+  else
+    mkdir -p -- "$dest"
+  fi
+done < "$paths"
+
+if [ "$use_ignore" -eq 1 ]; then
+  echo "Read .deployignore ($skipped path(s) matched)."
+fi
+
 : > "$batchfile"
 count=0
 while IFS= read -r -d '' entry; do
@@ -101,16 +212,16 @@ while IFS= read -r -d '' entry; do
   esac
   printf 'put -r "%s" "%s"\n' "$name" "$INPUT_REMOTE_DIR" >> "$batchfile"
   count=$((count + 1))
-done < <(cd "$INPUT_SOURCE_DIR" && find . -mindepth 1 -maxdepth 1 \
+done < <(cd "$stage" && find . -mindepth 1 -maxdepth 1 \
   ! -name .git ! -name .github ! -name .gitignore ! -name .gitattributes \
   ! -name .deployignore ! -name .DS_Store -print0 | sort -z)
 if [ "$count" -eq 0 ]; then
   echo '::error::Nothing to upload.'
   exit 1
 fi
-echo "Uploading $count top-level entries from $INPUT_SOURCE_DIR to $INPUT_REMOTE_DIR"
+echo "Uploading $count top-level entries from $source_label to $INPUT_REMOTE_DIR"
 
-cd "$INPUT_SOURCE_DIR"
+cd "$stage"
 "${sftp_cmd[@]}" "${auth_opts[@]}" \
   -b "$batchfile" \
   -P "$INPUT_PORT" \
