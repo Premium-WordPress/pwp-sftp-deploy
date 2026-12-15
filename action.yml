@@ -1,0 +1,54 @@
+name: PWP SFTP Deploy
+description: Upload the files of a repository (or a sub-directory) to a server with the runner's own OpenSSH sftp client. Key or password authentication, optional pinned host key.
+author: Prémium WordPress
+
+branding:
+  icon: upload-cloud
+  color: blue
+
+inputs:
+  username:
+    description: SFTP user name.
+    required: true
+  server:
+    description: SFTP server host name or IP address.
+    required: true
+  remote-dir:
+    description: Target directory as the SFTP user sees it (it can be a chrooted path).
+    required: true
+  ssh-private-key:
+    description: Private SSH key (the whole file, including the BEGIN and END lines). Used when set; otherwise the password is used.
+    required: false
+    default: ''
+  password:
+    description: SFTP password. Only used when no private key is given.
+    required: false
+    default: ''
+  known-hosts:
+    description: Output of `ssh-keyscan -H <server>`. When set, the host key is pinned; otherwise it is trusted on first use.
+    required: false
+    default: ''
+  port:
+    description: SFTP port. An empty value means 22.
+    required: false
+    default: '22'
+  source-dir:
+    description: Directory (relative to the workspace) whose top-level entries are uploaded. An empty value means the repository root.
+    required: false
+    default: '.'
+
+runs:
+  using: composite
+  steps:
+    - name: Upload files via sftp
+      shell: bash
+      env:
+        INPUT_USERNAME: ${{ inputs.username }}
+        INPUT_SERVER: ${{ inputs.server }}
+        INPUT_REMOTE_DIR: ${{ inputs.remote-dir }}
+        INPUT_SSH_PRIVATE_KEY: ${{ inputs.ssh-private-key }}
+        INPUT_PASSWORD: ${{ inputs.password }}
+        INPUT_KNOWN_HOSTS: ${{ inputs.known-hosts }}
+        INPUT_PORT: ${{ inputs.port }}
+        INPUT_SOURCE_DIR: ${{ inputs.source-dir }}
+      run: bash "${{ github.action_path }}/scripts/deploy.sh"
