@@ -91,6 +91,11 @@ Only credentials belong in secrets: `SFTP_USERNAME`, `SFTP_SERVER`, `SFTP_SSH_PR
 Many hosts chroot SFTP users, so the path is not the one you see over SSH. Log in with `sftp user@server`, run
 `pwd` and `ls`, and use the path from there.
 
+## More documentation
+
+- [Deploying to many servers](docs/multi-server.md) (matrix + GitHub Environments, design)
+- [Incremental mode](docs/incremental-mode.md) (planned for v2)
+
 ## Versioning
 
 Use the moving major tag (`@v1`) in the repositories. Fixes go into `v1`; a breaking change gets `v2`. To pin a run
