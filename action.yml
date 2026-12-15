@@ -1,5 +1,5 @@
 name: PWP SFTP Deploy
-description: Upload the files of a repository (or a sub-directory) to a server with the runner's own OpenSSH sftp client. Key or password authentication, optional pinned host key.
+description: Deploy files to a server over SFTP using the runner's OpenSSH client. SSH key or password auth, optional host key pinning.
 author: Prémium WordPress
 
 branding:
